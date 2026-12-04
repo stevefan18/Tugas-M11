@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Greenhouse Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f1f5ef; --card:#fff; --hijau:#2e7d32; --teks:#1f2a1f; --abu:#6b7a6b; --merah:#c62828; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--teks); min-height:100vh; }
+  .hidden { display:none !important; }
+
+  #loginPage { display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+  .login-box { background:var(--card); padding:32px; border-radius:16px; width:100%; max-width:360px; box-shadow:0 8px 24px rgba(0,0,0,.08); }
+  .login-box h1 { font-size:22px; margin-bottom:4px; }
+  .login-box p { color:var(--abu); font-size:14px; margin-bottom:20px; }
+  .login-box input { width:100%; padding:12px; margin-bottom:12px; border:1px solid #cfd8cf; border-radius:8px; font-size:15px; }
+  button { padding:12px 18px; border:none; border-radius:8px; background:var(--hijau); color:#fff; font-size:15px; cursor:pointer; }
+  button:hover { opacity:.9; }
+  .login-box button { width:100%; }
+  #loginError { color:var(--merah); font-size:14px; margin-top:12px; min-height:18px; }
+
+  header { background:var(--hijau); color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:20px; }
+  header .user { font-size:13px; opacity:.85; }
+  #btnLogout { background:#fff; color:var(--hijau); padding:8px 14px; }
+  main { max-width:1100px; margin:0 auto; padding:24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:16px; margin-bottom:24px; }
+  .card { background:var(--card); border-radius:14px; padding:18px; box-shadow:0 2px 10px rgba(0,0,0,.05); }
+  .card .label { font-size:13px; color:var(--abu); }
+  .card .nilai { font-size:32px; font-weight:700; margin:6px 0; }
+  .card .status { font-size:13px; font-weight:600; padding:3px 10px; border-radius:20px; display:inline-block; background:#e8f5e9; color:var(--hijau); }
+  .status.warn { background:#fff3e0; color:#e65100; }
+  .status.info { background:#e3f2fd; color:#1565c0; }
+  .status.off  { background:#eceff1; color:#546e7a; }
+  .panel { background:var(--card); border-radius:14px; padding:20px; box-shadow:0 2px 10px rgba(0,0,0,.05); margin-bottom:24px; }
+  .panel h2 { font-size:16px; margin-bottom:12px; }
+  .kontrol { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .kontrol button.aktif { outline:3px solid #a5d6a7; }
+  .kontrol button.sekunder { background:#546e7a; }
+  #updateInfo { font-size:13px; color:var(--abu); margin-bottom:16px; }
+</style>
+</head>
+<body>
+
+<section id="loginPage">
+  <form class="login-box" id="loginForm">
+    <h1>🌱 Smart Greenhouse</h1>
+    <p>Masuk untuk melihat data sensor</p>
+    <input type="email" id="email" placeholder="Email" required>
+    <input type="password" id="password" placeholder="Password" required>
+    <button type="submit">Login</button>
+    <div id="loginError"></div>
+  </form>
+</section>
+
+
+<section id="dashboardPage" class="hidden">
+  <header>
+    <div>
+      <h1>🌱 Smart Greenhouse Dashboard</h1>
+      <div class="user" id="userEmail"></div>
+    </div>
+    <button id="btnLogout">Logout</button>
+  </header>
+
+  <main>
+    <div id="updateInfo">Menunggu data...</div>
+
+    <div class="grid">
+      <div class="card"><div class="label">🌡️ Suhu</div><div class="nilai" id="suhu">--</div><span class="status info">°C</span></div>
+      <div class="card"><div class="label">💧 Kelembaban Udara</div><div class="nilai" id="kelembaban">--</div><span class="status info">%</span></div>
+      <div class="card"><div class="label">🌱 Kelembaban Tanah</div><div class="nilai" id="tanah">--</div><span class="status" id="statusTanah">-</span></div>
+      <div class="card"><div class="label">☀️ Cahaya</div><div class="nilai" id="cahaya">--</div><span class="status" id="statusCahaya">-</span></div>
+      <div class="card"><div class="label">💡 Status LED</div><div class="nilai" id="led">--</div><span class="status off" id="modeLed">-</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Grafik Suhu & Kelembaban Tanah</h2>
+      <canvas id="grafik" height="110"></canvas>
+    </div>
+
+    <!-- Tantangan: mode manual -->
+    <div class="panel">
+      <h2>Kontrol LED (Mode Manual)</h2>
+      <div class="kontrol">
+        <button id="btnAuto" class="sekunder">Mode Otomatis</button>
+        <button id="btnOn">LED ON (manual)</button>
+        <button id="btnOff" class="sekunder">LED OFF (manual)</button>
+        <span id="infoKontrol" style="font-size:13px;color:var(--abu)"></span>
+      </div>
+    </div>
+  </main>
+</section>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getDatabase, ref, onValue, set, off }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  
+  const firebaseConfig = {
+    apiKey: "AIzaSyAtn93LT41vkd2aTze3wk38ppObuifhixE",
+    authDomain: "latihanm11.firebaseapp.com",
+    databaseURL: "https://latihanm11-default-rtdb.asia-southeast1.firebasedatabase.app/",
+    projectId: "NAMA-PROJECT",
+    storageBucket: "NAMA-PROJECT.appspot.com",
+    messagingSenderId: "ISI",
+    appId: "ISI"
+  };
+
+  const app  = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db   = getDatabase(app);
+
+  const $ = (id) => document.getElementById(id);
+  const sensorRef  = ref(db, "greenhouse/sensors");
+  const controlRef = ref(db, "greenhouse/control");
+
+ 
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("loginError").textContent = "";
+    try {
+      await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+    } catch (err) {
+      $("loginError").textContent = "Login gagal: email atau password salah.";
+      console.error(err.code);
+    }
+  });
+
+  $("btnLogout").addEventListener("click", () => signOut(auth));
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      $("loginPage").classList.add("hidden");
+      $("dashboardPage").classList.remove("hidden");
+      $("userEmail").textContent = "Login sebagai " + user.email;
+      mulaiDengarData();
+    } else {
+      off(sensorRef); off(controlRef);
+      $("dashboardPage").classList.add("hidden");
+      $("loginPage").classList.remove("hidden");
+      $("loginForm").reset();
+    }
+  });
+
+  function statusTanah(v) {
+    if (v < 30)  return ["Kering", "warn"];
+    if (v <= 70) return ["Cukup", ""];
+    return ["Basah", "info"];
+  }
+  function statusCahaya(v) {
+    if (v < 30)  return ["Redup", "warn"];
+    if (v <= 70) return ["Cukup", ""];
+    return ["Terang", "info"];
+  }
+  function setStatus(el, [teks, kelas]) {
+    el.textContent = teks;
+    el.className = "status " + kelas;
+  }
+
+  // ---------- Grafik ----------
+  const MAKS_TITIK = 20;
+  const grafik = new Chart($("grafik"), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [
+        { label: "Suhu (°C)", data: [], borderColor: "#e53935", backgroundColor: "rgba(229,57,53,.1)", tension: .3 },
+        { label: "Kelembaban Tanah (%)", data: [], borderColor: "#2e7d32", backgroundColor: "rgba(46,125,50,.1)", tension: .3 }
+      ]
+    },
+    options: { responsive: true, animation: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  // ---------- Data realtime ----------
+  function mulaiDengarData() {
+    onValue(sensorRef, (snap) => {
+      const d = snap.val();
+      if (!d) { $("updateInfo").textContent = "Belum ada data di /greenhouse/sensors"; return; }
+
+      $("suhu").textContent       = Number(d.temperature).toFixed(1);
+      $("kelembaban").textContent = Number(d.humidity).toFixed(1);
+      $("tanah").textContent      = d.soilMoisture + " %";
+      $("cahaya").textContent     = d.lightLevel + " %";
+      $("led").textContent        = d.led ? "ON" : "OFF";
+      $("led").style.color        = d.led ? "#f9a825" : "#90a4ae";
+
+      setStatus($("statusTanah"),  statusTanah(d.soilMoisture));
+      setStatus($("statusCahaya"), statusCahaya(d.lightLevel));
+
+      const waktu = d.timestamp ? new Date(d.timestamp) : new Date();
+      const jam = waktu.toLocaleTimeString("id-ID");
+      $("updateInfo").textContent = "Update terakhir: " + jam;
+
+      grafik.data.labels.push(jam);
+      grafik.data.datasets[0].data.push(d.temperature);
+      grafik.data.datasets[1].data.push(d.soilMoisture);
+      if (grafik.data.labels.length > MAKS_TITIK) {
+        grafik.data.labels.shift();
+        grafik.data.datasets.forEach(ds => ds.data.shift());
+      }
+      grafik.update();
+    }, (err) => {
+      $("updateInfo").textContent = "Gagal membaca data: " + err.message;
+    });
+
+    onValue(controlRef, (snap) => {
+      const c = snap.val() || { manual: false, led: false };
+      $("modeLed").textContent = c.manual ? "Manual" : "Otomatis";
+      $("btnAuto").classList.toggle("aktif", !c.manual);
+      $("btnOn").classList.toggle("aktif",  c.manual && c.led);
+      $("btnOff").classList.toggle("aktif", c.manual && !c.led);
+    });
+  }
+
+  async function kirimKontrol(manual, led) {
+    try {
+      await set(controlRef, { manual, led });
+      $("infoKontrol").textContent = "Perintah terkirim, ESP32 menerapkan dalam ±5 detik.";
+    } catch (err) {
+      $("infoKontrol").textContent = "Gagal: " + err.message;
+    }
+  }
+  $("btnAuto").addEventListener("click", () => kirimKontrol(false, false));
+  $("btnOn").addEventListener("click",   () => kirimKontrol(true, true));
+  $("btnOff").addEventListener("click",  () => kirimKontrol(true, false));
+</script>
+</body>
+</html>
