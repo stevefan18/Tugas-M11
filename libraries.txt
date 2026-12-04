@@ -1,0 +1,4 @@
+# Wokwi Library Manager
+Firebase Arduino Client Library for ESP8266 and ESP32@4.4.17
+DHT sensor library
+Adafruit Unified Sensor
